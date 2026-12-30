@@ -357,6 +357,7 @@
           <div style="margin-bottom:12px">
             <div style="font:700 11px 'Helvetica Neue';letter-spacing:.04em;color:var(--tx)">{{ cu.zoneLabel }} · {{ cu.name }} — AUTO AID</div>
             <div style="font-size:11px;line-height:1.5;color:var(--dim);margin-top:3px">{{ coopIntro }}</div>
+            <input type="search" value="{{ coopQ }}" oninput="{{ setCoopQ }}" onchange="{{ setCoopQ }}" placeholder="Search agency, town or station" style="box-sizing:border-box;width:100%;margin-top:9px;padding:9px 11px;font-size:16px;background:var(--surf);color:var(--tx);border:1px solid var(--bd);border-radius:10px">
           </div>
         </sc-if>
         <sc-if value="{{ coopNone }}" hint-placeholder-val="{{ false }}">
@@ -365,6 +366,7 @@
           </div>
         </sc-if>
         <sc-for list="{{ coopList }}" as="a" hint-placeholder-count="4">
+          <div style="display:{{ a.hdrDisplay }};font:700 10px 'Helvetica Neue';letter-spacing:.1em;color:var(--dim);margin:6px 2px 7px">{{ a.hdr }}</div>
           <div style="background:var(--surf);border:1px solid var(--bd);border-radius:13px;overflow:hidden;margin-bottom:10px">
             <div style="padding:11px 13px 9px;border-bottom:1px solid var(--bd)">
               <div style="display:flex;align-items:center;gap:8px">
@@ -373,6 +375,8 @@
               </div>
               <div style="font-size:15px;font-weight:700;color:var(--tx);margin-top:5px">{{ a.name }}</div>
               <div style="font-size:11px;color:var(--dim);margin-top:2px;display:{{ a.metaDisplay }}">{{ a.meta }}</div>
+              <div style="font-size:11px;color:var(--dim);margin-top:2px;display:{{ a.addrDisplay }}">{{ a.addr }}</div>
+              <a href="{{ a.phoneHref }}" style="display:{{ a.phoneDisplay }};margin-top:7px;padding:7px 12px;border:1px solid var(--bd);border-radius:9px;font:600 13px var(--mono);color:var(--blue);text-decoration:none">{{ a.phone }}</a>
             </div>
             <div style="align-items:stretch;display:{{ a.giveDisplay }}">
               <div style="flex:1;padding:9px 13px;border-right:1px solid var(--bd)">
@@ -879,7 +883,7 @@ class Component extends DCLogic {
         browse:{on:false,code:'',name:'',callsign:'',zoneLabel:'',phone:'',phoneHref:'#',stat:'',chCount:'',emerg:'',emergHref:'#',emergShow:'none',hasCoop:false,coopDisplay:'none',goCh:()=>{},goTone:()=>{},goCoop:()=>{},clear:()=>{}},browseOn:false,browseOff:true,
         facGroups:[],facHas:false,facCount:'0',
         xbList:[],xbHas:false,srcList:[],
-        coopChips:[],coopList:[],coopHas:false,coopNone:false,coopIntro:'',cu:{code:'',name:'',zoneLabel:''},
+        coopQ:'',setCoopQ:()=>{},coopChips:[],coopList:[],coopHas:false,coopNone:false,coopIntro:'',cu:{code:'',name:'',zoneLabel:''},
         tabStatus:()=>{},tabCh:()=>{},tabTone:()=>{},tabCoop:()=>{},locate:()=>{},goChannels:()=>{},
         tabRoads:()=>{},tabRoadsColor:dim,
         tabStatusColor:'var(--blue)',tabChColor:dim,tabToneColor:dim,tabCoopColor:dim};
@@ -977,7 +981,14 @@ class Component extends DCLogic {
     const coopChips=chipFor(S.coopZ,z=>this.setState({coopZ:z}));
     const _cd=((D.COOP||{})[cu.code])||null;
     const _ctag=t=>/FEDERAL/.test(t)?'var(--teal)':(/TRIBAL/.test(t)?'var(--violet)':(/LAW/.test(t)?'var(--blue)':'var(--amber)'));
-    const coopList=(_cd?_cd.agencies:[]).map(a=>{
+    const _cq=(S.coopQ||'').toLowerCase().trim();
+    const _grp=a=>/FEDERAL/.test(a.tag)?3:(a.name==='Ebbetts Pass FPD'?0:(/Calaveras County/.test(a.note||'')?1:(/Tuolumne|Groveland/.test((a.note||'')+a.name)?2:3)));
+    const _gn=['BATTALION 4 NEIGHBOR','CALAVERAS COUNTY','TUOLUMNE COUNTY','FEDERAL & OTHER'];
+    let _ags=(_cd?_cd.agencies:[]).filter(a=>!_cq||(a.name+' '+(a.note||'')+' '+(a.addr||'')+' '+(a.stns||[]).join(' ')).toLowerCase().indexOf(_cq)>=0);
+    if(cu.code==='TCU') _ags=_ags.slice().sort((x,y)=>_grp(x)-_grp(y));
+    let _last=-1;
+    const coopList=_ags.map(a=>{
+      let hdr=''; if(cu.code==='TCU'){const g=_grp(a); if(g!==_last){hdr=_gn[g];_last=g;}}
       const meta=[a.callsign?('call "'+a.callsign+'"'):'',a.chans].filter(Boolean).join(' · ');
       const has=(a.we&&a.we.length)||(a.they&&a.they.length);
       // engine numbers come from the same STATIONS records the map toggle uses
@@ -986,6 +997,9 @@ class Component extends DCLogic {
         return (s&&s.equip&&s.equip!=='—')?{t:s.name+' — '+s.equip}:null;
       }).filter(Boolean);
       return {name:a.name,tag:a.tag,color:_ctag(a.tag),
+        hdr,hdrDisplay:hdr?'block':'none',
+        phone:a.phone||'',phoneHref:tel(a.phone),phoneDisplay:a.phone?'inline-block':'none',
+        addr:a.addr||'',addrDisplay:a.addr?'block':'none',
         eng,engDisplay:eng.length?'block':'none',
         meta,metaDisplay:meta?'block':'none',
         giveDisplay:has?'flex':'none',
@@ -1078,7 +1092,7 @@ class Component extends DCLogic {
       browse,browseOn:!!bu0,browseOff:!bu0,
       facGroups,facHas:facGroups.length>0,facCount:_tv.length+'',
       xbList,xbHas:xbList.length>0,srcList,
-      coopChips,coopList,coopHas:!!_cd,coopNone:!_cd,coopIntro:(_cd?_cd.intro:''),
+      coopQ:S.coopQ||'',setCoopQ:e=>this.setState({coopQ:e.target.value}),coopChips,coopList,coopHas:!!_cd,coopNone:!_cd,coopIntro:(_cd?_cd.intro:''),
       cu:{code:cu.code,name:cu.name,zoneLabel:'Zone '+cu.z},
       tabStatus:()=>this._show('status'),tabCh:()=>this._show('channels'),tabTone:()=>this._show('tones'),tabCoop:()=>this._show('coop'),
       tabStatusColor:tc('status')?'var(--blue)':dim,
@@ -1826,6 +1840,37 @@ class Component extends DCLogic {
 })();
 </script>
 <script>
+/* TCU cooperator contacts (business lines, not dispatch). Sources: Calaveras Foothills Fire Safe Council
+   info page, epfd.org, mewuk.com, and the unit directory already in comm-data.js (TRAVEL). */
+(function(){
+  var C={
+    'Angels Camp City Fire':['209-736-4081','1404 Vallecito Rd, Angels Camp'],
+    'Altaville-Melones FPD':['209-736-4461','148 Monte Verdi St, Altaville'],
+    'Calaveras Consolidated FPD':['209-786-2227','6501 Jenny Lind Rd, Valley Springs'],
+    'Central Calaveras FPD':['209-754-4330','19927 Jesus Maria Rd, Mokelumne Hill'],
+    'Copperopolis FPD':['209-785-2393','370 Main St, Copperopolis'],
+    'Ebbetts Pass FPD':['209-795-1646','1037 Blagen Rd, Arnold'],
+    'Mokelumne Hill FPD':['209-286-1389','8160 Church St, Mokelumne Hill'],
+    'Murphys FPD':['209-728-3864','37 Jones St, Murphys'],
+    'San Andreas FPD':['209-754-4693','37 Church Hill St, San Andreas'],
+    'West Point FPD':['209-293-7000','195 Spink Rd, West Point'],
+    'Jamestown FPD':['209-984-5623',''],
+    'Groveland CSD Fire':['209-962-7891',''],
+    'Tuolumne Rancheria Fire Dept':['209-928-5315','19595 Mi-Wu St, Tuolumne']
+  };
+  var R=window.RADIO, t=R&&R.COOP&&R.COOP.TCU; if(!t) return;
+  t.agencies.forEach(function(a){
+    var c=C[a.name]; if(c){ a.phone=c[0]; a.addr=c[1]; }
+    if(a.name==='Ebbetts Pass FPD') a.note='Highway 4 neighbor to Battalion 4. Sta 1 (HQ, paid + volunteer): 1037 Blagen Rd, Arnold. Sta 2 (volunteer): 5510 Meko Dr, Big Trees Village. Sta 3 (paid + volunteer): 40 Canyon View Dr, Hathaway Pines. Sta 4 (volunteer): 2038 Moran Rd, Arnold.';
+  });
+  t.intro='TCU and local agencies work on a closest-available-resource basis under automatic aid agreements. The ECC dispatches local fire departments in both counties. Phone numbers are business lines. Per-agency response schedules and channels are not loaded.';
+  (R.SOURCES.TCU=R.SOURCES.TCU||[]).push(
+    {label:'Calaveras Foothills Fire Safe Council',url:'https://www.calaverasfiresafecouncil.org/info.html',note:'Calaveras fire district phones and addresses.'},
+    {label:'Ebbetts Pass Fire District',url:'https://www.epfd.org/faq-s',note:'Station addresses, staffing and district phone.'},
+    {label:'Tuolumne Rancheria Fire Department',url:'https://mewuk.com/health-safety/fire-department',note:'Department phone and address.'});
+})();
+</script>
+<script>
 /* Comm Guide — TCU Unit Reference (battalions, stations, cooperators, facilities, fire env). Source: 2025 TCU Strategic Fire Plan */
 (function(){
   var BC={'1':'#4CC2FF','2':'#5BD06A','3':'#E0A13A','4':'#C98BF0','5':'#FF7A5C','6':'#34D0C4'};
@@ -1847,7 +1892,7 @@ class Component extends DCLogic {
      fire:'Entire battalion VHFHSZ.'},
    '4':{name:'Arnold',chief:'Luke Stephens (4414)',acres:'136,516',counties:'SE Calaveras / NE Tuolumne',elev:'1,400-6,800 ft',
      stations:['Arnold - Battalion HQ, 3 engines: 4464, 4474, 4494 (2517 Highway 4, Arnold)','Skull Creek - Engine 4454','Blue Mountain Lookout (fire lookout tower)'],
-     coop:'',
+     coop:'Ebbetts Pass FPD (Arnold, Big Trees Village, Hathaway Pines). Station details in Coop tab.',
      comm:'Arnold, Avery, Big Trees Village, Camp Connell, Cottage Springs, Dorrington, Forest Meadows, Hathaway Pines',
      fire:'Majority VHFHSZ (USFS: High). FDRA: Sierra. Hwy 4 Scenic Byway.',
      roster:{title:'Big Trees Battalion — 2026 Staff Phone List',updated:'7/2/2026',sections:[
@@ -1919,9 +1964,21 @@ class Component extends DCLogic {
     });
     return h;
   }
+  function norm(s){ return String(s).toLowerCase().replace(/[^a-z0-9]/g,''); }
+  function dir(){ return ((window.RADIO||{}).TRAVEL||[]).filter(function(x){return x.u==='TCU'&&x.p;}); }
+  function callLink(p){ return p?' <a href="tel:'+p.replace(/[^0-9]/g,'')+'" style="color:#7fb2e8;text-decoration:none;white-space:nowrap;display:inline-block;padding:3px 0">'+esc(p)+'</a>':''; }
+  function phoneFor(n){ var m=dir().filter(function(x){return norm(x.n)===norm(n);})[0]; return m?m.p:''; }
+  function quickCard(){
+    var rows=[['ECC San Andreas','(209) 754-0675'],['ECC emergency','(209) 754-1187'],['Unit HQ',phoneFor('Tuolumne – Calaveras Unit')],
+      ['Columbia Air Attack / Helitack',phoneFor('Columbia Air Attack/Helitack Base')],['Baseline Fire Center',phoneFor('Baseline Fire Center')],
+      ['Sonora Fire Center',phoneFor('Sonora Fire Center')],['Vallecito',phoneFor('Vallecito')],['Sierra Training Center',phoneFor('Sierra Training Center')]];
+    var d=document.createElement('div'); d.className='cg-ur-quick'; d.setAttribute('style','border:1px solid #2a3439;border-radius:10px;margin:4px 0 14px;padding:4px 13px;background:#0f1416');
+    d.innerHTML=rows.filter(function(r){return r[1];}).map(function(r){return '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid #182023"><span>'+esc(r[0])+'</span>'+callLink(r[1])+'</div>';}).join('');
+    return d;
+  }
   function battCard(k){
     var b=B[k], c=BC[k];
-    var st=b.stations.map(function(s){return '<li style="margin:2px 0">'+esc(s)+'</li>';}).join('');
+    var st=b.stations.map(function(s){return '<li style="margin:2px 0">'+esc(s)+callLink(phoneFor(s.split(' - ')[0]+' Station'))+'</li>';}).join('');
     var body='<div class="cg-ur-body" style="display:none;padding:2px 13px 11px;border-top:1px solid #202829">'
       +'<div style="color:#8a958f;font-size:12px;margin:8px 0 4px">'+esc(b.acres)+' ac &middot; '+esc(b.counties)+' &middot; '+esc(b.elev)+'</div>'
       +'<div style="font-weight:700;margin:7px 0 2px">Stations</div><ul style="margin:0 0 2px 17px;padding:0;color:#c9d1cd">'+st+'</ul>'
@@ -1952,7 +2009,12 @@ class Component extends DCLogic {
       +'<div style="color:#8a958f;font-size:11px">Battalions &amp; facilities &middot; 2025 TCU Strategic Fire Plan</div></div>'
       +'<button id="cg-ur-x" style="margin-left:auto;background:#161c1f;color:#e8ebe6;border:1px solid #2a3439;border-radius:9px;padding:6px 11px;font-size:15px;cursor:pointer">&#10005;</button></div>';
     var wrap=document.createElement('div'); wrap.setAttribute('style','padding:10px 14px 16px;max-height:80vh;overflow:auto');
-    wrap.innerHTML='<div style="font-weight:800;color:#8a958f;font-size:12px;letter-spacing:.05em;margin:4px 0 0">BATTALIONS</div><div style="color:#6f7a75;font-size:11px;margin-bottom:2px">Tap a battalion to expand</div>';
+    var q=document.createElement('input'); q.type='search'; q.placeholder='Search station, town, engine or name';
+    q.setAttribute('style','box-sizing:border-box;width:100%;padding:9px 11px;margin-bottom:10px;font-size:16px;background:#0f1416;color:#e8ebe6;border:1px solid #2a3439;border-radius:10px');
+    q.oninput=function(){ var v=q.value.toLowerCase().trim(); var qc=wrap.querySelector('.cg-ur-quick'); if(qc) qc.style.display=v?'none':'block'; [].forEach.call(wrap.querySelectorAll('.cg-ur-head'),function(hd){ var c=hd.parentNode, bd=c.querySelector('.cg-ur-body'); var hit=!v||c.textContent.toLowerCase().indexOf(v)>=0; c.style.display=hit?'block':'none'; bd.style.display=(v&&hit)?'block':'none'; }); };
+    var bh=document.createElement('div');
+    bh.innerHTML='<div style="font-weight:800;color:#8a958f;font-size:12px;letter-spacing:.05em;margin:4px 0 0">BATTALIONS</div><div style="color:#6f7a75;font-size:11px;margin-bottom:2px">Tap a battalion to expand</div>';
+    wrap.appendChild(q); wrap.appendChild(quickCard()); wrap.appendChild(bh);
     ['1','2','3','4','5','6'].forEach(function(k){ wrap.appendChild(battCard(k)); });
     var fac=document.createElement('div');
     fac.innerHTML='<div style="font-weight:800;color:#8a958f;font-size:12px;letter-spacing:.05em;margin:16px 0 4px">UNIT FACILITIES</div>';
